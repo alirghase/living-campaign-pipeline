@@ -78,6 +78,8 @@ export interface Brief {
   deadline: number
   slaHours: number
   reusedFrom?: string
+  /** Id of the agent run that wrote this brief. */
+  runId?: string
 }
 
 export interface CheckResult {
@@ -138,4 +140,77 @@ export interface Asset {
   imagePrompt?: string
   /** Id of the agent run that produced this asset. */
   runId?: string
+  /** How the agent team made this asset, for reviewers downstream. Only on agent-made assets. */
+  provenance?: AgentProvenance
+}
+
+/** Where an agent-made key visual came from. */
+export type VisualSource = 'gemini' | 'pollinations' | 'upload' | 'illustration'
+
+export interface AgentStepRecord {
+  agent: string
+  name: string
+  summary?: string
+  startedAt?: number
+  endedAt?: number
+}
+
+export interface AgentFix {
+  at: number
+  /** Who did the repair: the agents themselves, or a person giving direction. */
+  by: 'agents' | 'person'
+  /** QA sent it back, an agent repaired it, or a person gave direction. */
+  kind: 'sent-back' | 'repaired' | 'direction'
+  text: string
+  detail?: string[]
+}
+
+export interface AgentProvenance {
+  runId: string
+  mode: 'live' | 'demo'
+  models: { text: string; image: string }
+  visualSource: VisualSource
+  /** Why Gemini could not make the photo, if it couldn't. */
+  imageBlocked?: string
+  /** The QA agent's comment on this asset. */
+  qaNotes?: string
+  /** The QA agent's checks as they stood at hand-off (the asset's own checks are cleared if it goes back for changes). */
+  qa?: CheckResult[]
+  /** The Art Director's creative concept. */
+  concept?: string
+  /** Which of the copywriter's options the person picked (0 = the agent's recommendation). */
+  pickedOption: number
+  /** Times the QA agent sent this asset back and it was repaired. */
+  selfRepairs: number
+  /** Times a person directed a change before hand-off. */
+  humanEdits: number
+  fixes: AgentFix[]
+  steps: AgentStepRecord[]
+  startedAt: number
+  readyAt: number
+  handedOffAt: number
+}
+
+/** One agent run that was handed to people, kept for Measurement. */
+export interface AgentRunSummary {
+  runId: string
+  briefId: string
+  name: string
+  journey: Journey
+  mode: 'live' | 'demo'
+  startedAt: number
+  /** When the agents finished and the work was ready for people. */
+  readyAt: number
+  handedOffAt: number
+  assets: number
+  checksPassed: number
+  checksTotal: number
+  /** Assets that cleared QA without the agents having to repair them. */
+  firstPass: number
+  /** QA send-backs the agents repaired themselves. */
+  fixes: number
+  calls: number
+  tokens: number
+  images: number
+  visualSource: VisualSource
 }

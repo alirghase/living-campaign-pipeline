@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Pause, Play, Rocket } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AssetThumb, ChannelIcon, EmptyState, JourneyPill, PageHeader, StatusBadge } from '@/components/common'
+import { AgentBadge, AssetThumb, ChannelIcon, EmptyState, JourneyPill, PageHeader, StatusBadge } from '@/components/common'
 import { PublishDialog } from '@/components/PublishDialog'
 import { channels, formats } from '@/data/formats'
 import type { Asset } from '@/data/types'
@@ -54,6 +54,7 @@ export default function Delivery() {
                 <div className="mt-1.5 truncate text-xs font-medium">{briefById.get(a.briefId)!.name}</div>
                 <div className="mb-2 flex items-center gap-1 text-[11px] text-muted-foreground">
                   <ChannelIcon channel={a.channel} className="size-3" /> {formats[a.format].short}
+                  <AgentBadge asset={a} compact className="ml-auto" />
                 </div>
                 <Button size="xs" className="w-full" onClick={() => setPublishing([a])}>
                   <Rocket /> Publish
@@ -81,6 +82,7 @@ export default function Delivery() {
                   <div key={a.id} className={cn('rounded-lg border bg-card p-2', a.deliveryStatus === 'Paused' && 'opacity-60')}>
                     <AssetThumb asset={a} box="h-16" showCopy={false} className="p-1" />
                     <div className="mt-1.5 truncate text-xs font-medium">{briefById.get(a.briefId)!.name}</div>
+                    {a.runId && <AgentBadge asset={a} className="mt-1" />}
                     <div className="mt-1 flex items-center justify-between gap-1">
                       <span className="text-[10px] text-muted-foreground">{fmtDateTime(a.publishedAt)}</span>
                       <StatusBadge status={a.deliveryStatus ?? 'Live'} className="text-[10px]" />
@@ -138,6 +140,7 @@ export default function Delivery() {
                   <li key={a.id} className="flex items-center gap-2 text-xs">
                     <ChannelIcon channel={a.channel} className="size-3.5 text-muted-foreground" />
                     <JourneyPill journey={a.journey} className="text-[9px]" />
+                    <AgentBadge asset={a} compact />
                     <span className="flex-1 truncate">{a.headlines[0]}</span>
                     <span className="text-muted-foreground tabular-nums">{e.impressions.toLocaleString('en-GB')} impr.</span>
                     <span className="w-16 text-right text-muted-foreground tabular-nums">{e.clicks} clicks</span>

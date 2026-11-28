@@ -10,7 +10,8 @@ import {
   REVIEW_TARGET_HOURS,
   WEEKLY_LAUNCH_DAYS,
 } from '@/data/metrics'
-import type { Asset, Brief, Channel, ReviewType, Tool } from '@/data/types'
+import type { AgentRunSummary, Asset, Brief, Channel, ReviewType, Tool } from '@/data/types'
+import { runProgress } from './agentRuns'
 import { isOverdue } from './selectors'
 import { D, H } from './time'
 
@@ -163,7 +164,7 @@ export function computeInsights(briefs: Brief[], assets: Asset[]) {
   const revisionsByCampaign = briefs
     .map((b) => {
       const own = assets.filter((a) => a.briefId === b.id)
-      return { name: b.name, journey: b.journey, revisions: sum(own.map((a) => a.revisions)) }
+      return { id: b.id, name: b.name, journey: b.journey, revisions: sum(own.map((a) => a.revisions)) }
     })
     .filter((r) => r.revisions > 0)
     .sort((a, b) => b.revisions - a.revisions)
@@ -207,4 +208,33 @@ export function libraryTotals(assets: Asset[]) {
   const ready = blendCount(Q.library.ready, seed.library.ready, live.ready)
   const archived = Q.library.archived
   return { total: published + ready + archived, published, ready, archived }
+}
+
+/** Measurement for the Campaign Agent runs handed to people this session. Null when there are none. */
+export function agentRunInsights(runs: AgentRunSummary[], assets: Asset[]) {
+  if (!runs.length) return null
+  const mean = (xs: number[]) => (xs.length ? sum(xs) / xs.length : 0)
+  const rows = runs.map((r) => {
+    const progress = runProgress(r, assets)
+    const own = assets.filter((a) => a.runId === r.runId)
+    const lastPublished = progress.published === progress.total && progress.total ? Math.max(...own.map((a) => a.publishedAt ?? 0)) : undefined
+    return { ...r, progress, readyMs: r.readyAt - r.startedAt, liveMs: lastPublished ? lastPublished - r.startedAt : undefined }
+  })
+  const totalAssets = sum(runs.map((r) => r.assets))
+  const checksTotal = sum(runs.map((r) => r.checksTotal))
+  const live = rows.filter((r) => r.liveMs !== undefined)
+  return {
+    runs: runs.length,
+    assets: totalAssets,
+    avgReadyMs: mean(rows.map((r) => r.readyMs)),
+    firstPassRate: totalAssets ? sum(runs.map((r) => r.firstPass)) / totalAssets : 0,
+    checkPassRate: checksTotal ? sum(runs.map((r) => r.checksPassed)) / checksTotal : 0,
+    fixes: sum(runs.map((r) => r.fixes)),
+    calls: sum(runs.map((r) => r.calls)),
+    tokens: sum(runs.map((r) => r.tokens)),
+    approved: sum(rows.map((r) => r.progress.approved)),
+    published: sum(rows.map((r) => r.progress.published)),
+    avgLiveMs: live.length ? mean(live.map((r) => r.liveMs!)) : undefined,
+    rows,
+  }
 }

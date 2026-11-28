@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Callout, MemberAvatar, Segmented, StatusDot } from '@/components/common'
+import { LatestRun } from '@/components/pipeline/LatestRun'
 import { formats } from '@/data/formats'
 import type { Asset, Brief, JourneyFilter } from '@/data/types'
 import { stageInfo, summary, useScoped, type StageInfo } from '@/lib/selectors'
@@ -242,6 +243,8 @@ export default function Overview() {
           </div>
         ))}
       </div>
+
+      <LatestRun />
 
       <div className="rounded-xl border bg-card/40 p-5">
         <div className="mb-4 flex items-center justify-between text-xs text-muted-foreground">

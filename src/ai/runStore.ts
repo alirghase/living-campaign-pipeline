@@ -3,7 +3,7 @@ import { createAsset } from '@/data/assets'
 import { formats } from '@/data/formats'
 import { journeyPresets } from '@/data/journeys'
 import { CURRENT_USER_ID, REVIEWER } from '@/data/team'
-import type { Asset, Brief } from '@/data/types'
+import type { AgentFix, AgentProvenance, AgentRunSummary, Asset, Brief, VisualSource } from '@/data/types'
 import { D, H } from '@/lib/time'
 import { useStore } from '@/store/useStore'
 import { AGENTS, recheckQa, refineImage, runPipeline, type AgentId, type AgentStep, type Run, type RunContext, type TraceEvent } from './agents'
@@ -255,11 +255,50 @@ export const useRun = create<RunState>((set, get) => {
         deadline: now + 7 * D,
         slaHours: r.routing.slaHours,
       }
+      const readyAt = r.steps.human.startedAt ?? r.steps.qa.endedAt ?? r.endedAt ?? now
+      const steps = AGENTS.filter((a) => a.id !== 'human').map((a) => ({
+        agent: a.id,
+        name: a.name,
+        summary: r.steps[a.id].summary,
+        startedAt: r.steps[a.id].startedAt,
+        endedAt: r.steps[a.id].endedAt,
+      }))
+      const runVisual = visualSourceOf(r, !!r.masterImage || r.creatives.some((c) => c.image))
+      const imageLine: Record<VisualSource, string> = {
+        gemini: `Image Generator painted the key visual with Gemini (${r.models.image})`,
+        pollinations: 'Key visual made with the free Pollinations image service',
+        upload: 'Key visual supplied by a person',
+        illustration: 'Image Generator used the Lloyds Living brand illustration',
+      }
       const assets: Asset[] = r.creatives.map((c, i) => {
         const base = createAsset(brief, c.format, i, r.startedAt + i, 'pass')
         const f = formats[c.format]
         const headlines = [c.headlines[c.selected], ...c.headlines.filter((_, j) => j !== c.selected)]
         const qaAt = r.steps.qa.endedAt ?? now
+        const fixes = fixesFor(r, f.short)
+        const selfRepairs = fixes.filter((x) => x.kind === 'sent-back').length
+        const humanEdits = fixes.filter((x) => x.kind === 'direction').length
+        const visualSource = visualSourceOf(r, !!c.image)
+        const provenance: AgentProvenance = {
+          runId: r.id,
+          mode: r.mode,
+          models: r.models,
+          visualSource,
+          imageBlocked: r.imageBlocked,
+          qaNotes: c.notes,
+          qa: c.qa,
+          concept: r.art?.concept,
+          pickedOption: c.selected,
+          selfRepairs,
+          humanEdits,
+          fixes,
+          steps,
+          startedAt: r.startedAt,
+          readyAt,
+          handedOffAt: now,
+        }
+        const stepAt = (id: AgentId) => r.steps[id].endedAt ?? r.startedAt
+        const sum = (id: AgentId) => (r.steps[id].summary ? `: ${r.steps[id].summary}` : '')
         return {
           ...base,
           id: `${id}-${c.format}`,
@@ -270,34 +309,60 @@ export const useRun = create<RunState>((set, get) => {
           image: c.image ?? sceneUrl(`${r.id}-${c.revisions}`, brief.journey, f.width / f.height),
           imagePrompt: c.imagePrompt,
           runId: r.id,
+          provenance,
           stage: 'approval',
           qa: c.qa ?? null,
           qaState: c.qaState === 'not-run' ? 'pass' : c.qaState,
           qaOutcome: 'pass',
           qaAt,
-          firstPassQa: c.revisions === 0,
+          firstPassQa: selfRepairs === 0,
           revisions: c.revisions,
           approvalRounds: 1,
           submittedAt: now,
           submittedBy: CURRENT_USER_ID,
           slaDue: now + brief.slaHours * H,
+          // The agents hand over to all three reviewers at once, so each review starts straight away, side by side.
           reviews: {
-            brand: { status: 'pending', reviewerId: REVIEWER.brand },
-            business: { status: 'pending', reviewerId: REVIEWER.business },
-            risk: { status: 'pending', reviewerId: REVIEWER.risk },
+            brand: { status: 'in-review', reviewerId: REVIEWER.brand, startedAt: now },
+            business: { status: 'in-review', reviewerId: REVIEWER.business, startedAt: now },
+            risk: { status: 'in-review', reviewerId: REVIEWER.risk, startedAt: now },
           },
           audit: [
             { at: r.startedAt, actorId: CURRENT_USER_ID, action: 'Campaign request sent to the agent team' },
-            { at: r.steps.strategist.endedAt ?? r.startedAt, actorId: 'system', action: 'Brief Strategist structured the brief' },
-            { at: r.steps.router.endedAt ?? r.startedAt, actorId: 'system', action: `Journey Router routed to ${brief.journey === 'rental' ? 'Rental' : 'Shared Ownership'}` },
-            { at: r.steps.imager.endedAt ?? r.startedAt, actorId: 'system', action: `Copy & visual generated with Gemini (${r.mode === 'live' ? r.models.image : 'offline'})` },
-            ...(c.revisions ? [{ at: qaAt - 1, actorId: 'system', action: `QA agent sent it back ${c.revisions}× and it was repaired` }] : []),
-            { at: qaAt, actorId: 'system', action: `Pre-checks ${c.qaState === 'warn' ? 'passed with warnings' : c.qaState === 'fail' ? 'flagged for people' : 'passed 8/8'}` },
+            { at: stepAt('strategist'), actorId: AGENT_ACTOR, action: `Brief Strategist structured the brief${sum('strategist')}` },
+            { at: stepAt('router'), actorId: AGENT_ACTOR, action: `Journey Router routed it to ${brief.journey === 'rental' ? 'Rental' : 'Shared Ownership'}${sum('router')}` },
+            { at: stepAt('copywriter'), actorId: AGENT_ACTOR, action: `Copywriter wrote ${c.headlines.length} headline options, body and CTA for ${f.short}` },
+            { at: stepAt('artdirector'), actorId: AGENT_ACTOR, action: `Art Director set the concept${r.art?.concept ? `: ${r.art.concept}` : ''}` },
+            { at: stepAt('imager'), actorId: visualSource === 'upload' ? CURRENT_USER_ID : AGENT_ACTOR, action: imageLine[visualSource] },
+            ...fixes.map((x) => ({ at: x.at, actorId: x.by === 'person' ? CURRENT_USER_ID : AGENT_ACTOR, action: x.text })),
+            { at: qaAt, actorId: AGENT_ACTOR, action: `Brand & Compliance QA: pre-checks ${c.qaState === 'warn' ? 'passed with warnings' : c.qaState === 'fail' ? 'flagged for people' : 'passed 8/8'}` },
+            ...(c.selected ? [{ at: now - 1, actorId: CURRENT_USER_ID, action: `Picked headline option ${c.selected + 1} over the Copywriter's first choice` }] : []),
             { at: now, actorId: CURRENT_USER_ID, action: 'Submitted for brand, business & risk approval' },
-          ],
+            { at: now + 1, actorId: 'system', action: 'Brand, Business & Risk reviews started in parallel' },
+          ].sort((a, b) => a.at - b.at),
         }
       })
-      useStore.getState().importCampaign(brief, assets)
+      const checks = r.creatives.flatMap((c) => c.qa ?? [])
+      const summary: AgentRunSummary = {
+        runId: r.id,
+        briefId: id,
+        name: brief.name,
+        journey: brief.journey,
+        mode: r.mode,
+        startedAt: r.startedAt,
+        readyAt,
+        handedOffAt: now,
+        assets: assets.length,
+        checksPassed: checks.filter((q) => q.status === 'pass').length,
+        checksTotal: checks.length,
+        firstPass: assets.filter((a) => a.firstPassQa && a.qaState !== 'fail').length,
+        fixes: r.stats.fixes,
+        calls: r.stats.calls,
+        tokens: r.stats.tokens,
+        images: r.stats.images,
+        visualSource: runVisual,
+      }
+      useStore.getState().importCampaign({ ...brief, runId: r.id }, assets, summary)
       patch((run) => ({
         status: 'handed-off',
         briefId: id,
@@ -326,6 +391,38 @@ export const useRun = create<RunState>((set, get) => {
     },
   }
 })
+
+/** Audit actor id for the agent team (shown as "Agent team"). */
+const AGENT_ACTOR = 'agents'
+
+/** Where the key visual on a creative came from. */
+function visualSourceOf(r: Run, hasImage: boolean): VisualSource {
+  if (!hasImage) return 'illustration'
+  if (r.uploadedVisual) return r.visualSource ?? 'upload'
+  return 'gemini'
+}
+
+/** QA send-backs and person-directed edits for one format, read from the run's trace. */
+function fixesFor(r: Run, short: string): AgentFix[] {
+  const out: AgentFix[] = []
+  for (const e of r.trace) {
+    if (e.agent === 'qa' && e.kind === 'handoff' && e.text.startsWith(`${short} failed`)) {
+      let detail: string[] | undefined
+      try {
+        const d = e.detail ? JSON.parse(e.detail) : undefined
+        if (Array.isArray(d)) detail = d.map(String)
+      } catch {
+        detail = e.detail ? [e.detail] : undefined
+      }
+      out.push({ at: e.at, by: 'agents', kind: 'sent-back', text: `QA agent: ${e.text}`, detail })
+    } else if (e.agent === 'copywriter' && e.kind === 'result' && e.text.startsWith(`Revised ${short}:`)) {
+      out.push({ at: e.at, by: 'agents', kind: 'repaired', text: `Copywriter ${e.text.charAt(0).toLowerCase()}${e.text.slice(1)}` })
+    } else if (e.agent === 'human' && e.kind === 'thought' && e.text.startsWith(`Direction for ${short}:`)) {
+      out.push({ at: e.at, by: 'person', kind: 'direction', text: `Person asked for a change: ${e.text.slice(`Direction for ${short}:`.length).trim()}` })
+    }
+  }
+  return out
+}
 
 /** Read an image file as a JPEG data URL no larger than `max` px on its long side. */
 async function downscale(file: File, max: number): Promise<string> {

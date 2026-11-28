@@ -1,4 +1,4 @@
-import { CheckSquare, Square } from 'lucide-react'
+import { Bot, CheckSquare, Square } from 'lucide-react'
 import { channels, formats } from '@/data/formats'
 import type { Brief } from '@/data/types'
 import { member } from '@/data/team'
@@ -25,6 +25,11 @@ export function BriefDetail({ brief, compact }: { brief: Brief; compact?: boolea
           {brief.development} · Owner {member(brief.ownerId).name} · Due {fmtDate(brief.deadline)}
         </span>
       </div>
+      {brief.runId && (
+        <div className="flex items-center gap-1.5 rounded-md bg-brand-500/8 px-2 py-1 text-[11px] text-brand-800 dark:text-brand-200">
+          <Bot className="size-3.5 shrink-0" /> Structured by the Brief Strategist agent from a free-text request, then routed by the Journey Router.
+        </div>
+      )}
       <Field label="Objective">{brief.objective}</Field>
       <Field label="Target audience">{brief.audience}</Field>
       {!compact && <Field label="Journey context">{brief.journeyContext}</Field>}

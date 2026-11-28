@@ -21,7 +21,8 @@ import {
 import { AlertTriangle, CheckCircle2, CircleAlert, Table2, TrendingDown, TrendingUp, BarChart3 } from 'lucide-react'
 import { PageHeader } from '@/components/common'
 import { channels } from '@/data/formats'
-import { computeInsights, type Kpi } from '@/lib/metrics'
+import { AgentRunsEmpty, AgentRunsSection } from '@/components/pipeline/AgentRuns'
+import { agentRunInsights, computeInsights, type Kpi } from '@/lib/metrics'
 import { useScoped } from '@/lib/selectors'
 import { CHART } from '@/lib/colors'
 import { cn } from '@/lib/utils'
@@ -145,6 +146,8 @@ export default function Insights() {
   const pilot = useStore((s) => s.pilot)
   const t = useChartTheme()
   const data = useMemo(() => computeInsights(briefs, assets), [briefs, assets])
+  const agentRuns = useStore((s) => s.agentRuns)
+  const agents = useMemo(() => agentRunInsights(agentRuns, assets), [agentRuns, assets])
   const axis = { stroke: t.grid, tick: { fill: t.axis, fontSize: 11 }, tickLine: false }
 
   return (
@@ -159,6 +162,8 @@ export default function Insights() {
           <KpiCard key={k.key} kpi={k} />
         ))}
       </div>
+
+      {agents ? <AgentRunsSection data={agents} /> : <AgentRunsEmpty />}
 
       <div className="grid grid-cols-3 gap-4">
         <ChartCard
@@ -288,7 +293,7 @@ export default function Insights() {
               <Tooltip {...t.tooltip} formatter={(v) => [v, 'Revisions']} />
               <Bar dataKey="revisions" radius={[0, 4, 4, 0]}>
                 {data.revisionsByCampaign.map((r) => (
-                  <Cell key={r.name} fill={CHART.journey[r.journey]} />
+                  <Cell key={r.id} fill={CHART.journey[r.journey]} />
                 ))}
                 <LabelList dataKey="revisions" position="right" fill={t.axis} fontSize={11} />
               </Bar>
