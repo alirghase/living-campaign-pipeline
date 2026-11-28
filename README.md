@@ -70,8 +70,10 @@ With billing enabled, the Image Generator does this itself: one key visual, then
 - Click **Run the agent team**.
 
 ### Step 2: Watch the agents work
-- The rail at the top lights up agent by agent. **Copywriter and Art Director run in parallel.**
-- The **agent trace** on the right streams every thought, tool call and hand-off. Click any line with a ▸ to see the raw JSON.
+- The banner at the top says in plain English what is happening now ("Step 3 of 6 · The Copywriter is writing three headline options for each of the 6 formats…"). Read it out to narrate.
+- The rail lights up agent by agent. **Copywriter and Art Director run in parallel.**
+- The **agent trace** on the right streams every thought, tool call and hand-off. Click any line with a ▸ to see the raw JSON. When Google is busy, model switches are grouped into one calm line ("Switched model 2× because Google was busy").
+- The Brief Strategist treats your request as data, not instructions. It fills gaps, strips targets or offers you didn't give, and flags anything worth a check (an unlisted development, a request that mixes rental and Shared Ownership).
 - The brief, routing decision (with confidence) and creative concept fill in as they're produced.
 - **Say:** *"Each agent has one job and a typed output. You can audit every decision."*
 
@@ -87,18 +89,20 @@ With billing enabled, the Image Generator does this itself: one key visual, then
 ### Step 5: People decide
 - Pick a different headline option on a card, and the creative updates.
 - Type a direction such as *"golden hour light"* or *"add a family dog"* and press **Refine**. In live mode Gemini edits the photo itself.
+- When the run finishes, a summary shows time to approval-ready, checks passed, self-repairs, where the image came from, and the comparison with the 8.5-day manual process.
 - Click **Send 6 to approvers**.
 - **Say:** *"AI does the production. People own the judgement."*
 
 ### Step 6: Three managers at once (Approvals)
-- You land on **Approvals** with the new campaign in the parallel lane: Brand, Business and Risk side by side.
-- Open a card: the asset sits next to its brief, and the audit trail lists every agent step.
+- You land on **Approvals**. Agent-made assets are marked **Made by agents** and start in all three lanes at once: Brand, Business and Risk side by side.
+- Open a card: the asset sits next to its brief, and **How this was made** shows where the image came from, the Art Director's prompt, the QA agent's 8 checks and comments, any self-repairs and every agent step.
 - Approve as Brand, then Business, then Risk. After the third, it's fully approved.
 
 ### Step 7: Package, deliver, measure
 - **Campaign Package**: the approved assets bundled by campaign. **Publish**, then confetti 🎉. **Reuse** starts a new brief from approved work.
 - **Channel Delivery**: what's live, scheduled or paused per channel.
-- **Measurement**: brief to launch is **3.2 days, down from 8.5**, and the numbers move as you click.
+- **Measurement**: brief to launch is **3.2 days, down from 8.5**, and the numbers move as you click. **Agent runs** lists each campaign the agents made, with time to ready, QA first-pass rate and self-repairs.
+- **Structured Briefs → Create new brief → Draft with AI**: type a request in plain English and the Brief Strategist fills in the form for you to check. It uses Gemini when connected and works offline otherwise.
 - **Pipeline Overview** shows the whole 8-stage loop; **Pilot** at the top narrows everything to one Rental campaign.
 
 ---

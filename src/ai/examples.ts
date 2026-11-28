@@ -105,7 +105,7 @@ export const EXAMPLES: ExampleBrief[] = [
     development: 'Warren Wood View, Gainsborough',
     source: 'Inspired by the "Lloyds Living Stories" resident series; Warren Wood View appears on the @lloydsliving feed.',
     channels: ['instagram', 'facebook', 'linkedin'],
-    text: `Brand storytelling campaign extending our Lloyds Living Stories series. Theme: "A place to rebuild", tied to our line "Built for life's next chapter". Real residents who found a fresh start in a secure, well-managed home after a hard chapter in life. Hero setting: a family home at Warren Wood View, Gainsborough. Emotional, warm and honest, no hard sell. KPI: video completion and brand consideration. Instagram, Facebook and LinkedIn.`,
+    text: `Brand storytelling campaign extending our Lloyds Living Stories series. Theme: "A place to rebuild", tied to our line "Built for life's next chapter". Real renters who found a fresh start in a secure, well-managed rental home after a hard chapter in life. Hero setting: a family home to rent at Warren Wood View, Gainsborough. Emotional, warm and honest, no hard sell. KPI: video completion and brand consideration. Instagram, Facebook and LinkedIn.`,
     structured: {
       name: 'Lloyds Living Stories: A Place to Rebuild',
       objective: 'Lift brand consideration with resident stories about fresh starts in a secure home.',

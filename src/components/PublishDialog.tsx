@@ -20,7 +20,8 @@ const TARGET: Record<Channel, string> = {
 /** Simulated multi-channel publish: per-target progress, then confetti. */
 export function PublishDialog({ assets, onClose }: { assets: Asset[]; onClose: () => void }) {
   const publish = useStore((s) => s.publish)
-  const targets = [...new Set(assets.map((a) => a.channel))]
+  // Fixed when the dialog opens, so the publish timers start once.
+  const [targets] = useState(() => [...new Set(assets.map((a) => a.channel))])
   const [progress, setProgress] = useState<number[]>(() => targets.map(() => 0))
   const [done, setDone] = useState(false)
   const started = useRef(false)

@@ -9,6 +9,7 @@ import { AgentRail, AGENT_ICON, AGENT_TINT } from '@/components/agent/AgentRail'
 import { AiSettingsDialog, AiStatusChip } from '@/components/agent/AiSettingsDialog'
 import { CreativeCard } from '@/components/agent/CreativeCard'
 import { KeyVisual } from '@/components/agent/KeyVisual'
+import { RunNarration, RunSummary } from '@/components/agent/Narration'
 import { Trace } from '@/components/agent/Trace'
 import { REVIEWER } from '@/data/team'
 import { AGENTS } from '@/ai/agents'
@@ -27,27 +28,31 @@ function useTicker(active: boolean) {
   return now
 }
 
-function Hero({ children }: { children?: ReactNode }) {
+function Hero({ children, compact }: { children?: ReactNode; compact?: boolean }) {
   const settings = useAiSettings()
   const live = isLive(settings)
   return (
-    <section className="relative overflow-hidden rounded-3xl bg-brand-700 text-white">
+    <section className={cn('relative overflow-hidden bg-brand-700 text-white', compact ? 'rounded-2xl' : 'rounded-3xl')}>
       <svg className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[46%] md:block" viewBox="0 0 600 400" preserveAspectRatio="none" aria-hidden>
         <path d="M160 0C90 90 230 170 130 260C70 315 120 360 90 400H600V0Z" fill="#11b67a" />
         <path d="M160 0C90 90 230 170 130 260C70 315 120 360 90 400H112C142 360 92 315 152 260C252 170 112 90 182 0Z" fill="#6cf579" />
         <path d="M260 0C210 80 330 160 260 250C220 300 260 360 240 400H600V0Z" fill="#c8ffc5" opacity=".22" />
       </svg>
-      <div className="relative flex flex-col gap-6 p-7 lg:flex-row lg:items-end lg:p-9">
+      <div className={cn('relative flex flex-col lg:flex-row', compact ? 'gap-4 p-5 lg:items-center lg:px-7 lg:py-5' : 'gap-6 p-6 sm:p-7 lg:items-end lg:p-9')}>
         <div className="max-w-2xl">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className={cn('mb-3 flex flex-wrap items-center gap-2', compact && 'hidden')}>
             <span className="inline-flex items-center gap-2 rounded-full bg-white/12 px-3 py-1 text-xs font-semibold text-lime ring-1 ring-white/15">
               <Sparkles className="size-3.5" /> Campaign Agent · built on Google Gemini
             </span>
             <span className="inline-block -rotate-2 rounded-lg bg-[#11b67a] px-2.5 py-1 text-xs font-extrabold text-[#000d04] shadow-md">Built for life&rsquo;s next chapter.</span>
           </div>
-          <h1 className="text-3xl leading-[1.02] font-extrabold tracking-tight text-balance lg:text-[2.8rem]">One brief in. A whole campaign out.</h1>
-          <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/80">
-            Six specialist agents structure the brief, route it, write the copy, art-direct, generate the photography and check every asset against brand and compliance.{' '}
+          <h1 className={cn('leading-[1.02] font-extrabold tracking-tight text-balance', compact ? 'text-2xl lg:text-[1.75rem]' : 'text-3xl lg:text-[2.8rem]')}>One brief in. A whole campaign out.</h1>
+          <p className={cn('max-w-xl leading-relaxed text-white/80', compact ? 'mt-1.5 text-sm' : 'mt-3 text-[15px]')}>
+            {compact ? (
+              <>Six specialist agents, working from one brief. </>
+            ) : (
+              <>Six specialist agents structure the brief, route it, write the copy, art-direct, generate the photography and check every asset against brand and compliance. </>
+            )}
             <span className="font-semibold text-white">People make every decision that matters.</span>
           </p>
         </div>
@@ -192,8 +197,18 @@ function RunView() {
   const { run, cancel, clear, handoff, exportRun } = useRun()
   const [view, setView] = useState<'creative' | 'channel'>('creative')
   const now = useTicker(run?.status === 'running')
+  const headRef = useRef<HTMLDivElement>(null)
+  const runId = run?.id
+  // When a run starts, bring the "what's happening now" line into view (the Run button sits further down the page).
+  useEffect(() => {
+    const el = headRef.current
+    if (!el || !runId) return
+    const r = el.getBoundingClientRect()
+    if (r.top < 64 || r.top > window.innerHeight * 0.45) el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+  }, [runId])
   if (!run) return null
   const running = run.status === 'running'
+  const finished = run.status === 'review' || run.status === 'handed-off'
   const locked = run.status !== 'review'
   const elapsed = Math.max(0, ((run.endedAt ?? now) - run.startedAt) / 1000)
   const cleared = run.creatives.filter((c) => c.status === 'ready' && c.qaState !== 'fail').length
@@ -216,6 +231,13 @@ function RunView() {
 
   return (
     <div className="space-y-5">
+      {running && <RunNarration ref={headRef} run={run} now={now} />}
+      {finished && <RunSummary ref={headRef} run={run} />}
+      {run.status === 'cancelled' && (
+        <div ref={headRef} className="scroll-mt-20 rounded-2xl border bg-card p-4 text-sm shadow-soft">
+          <span className="font-semibold">Run stopped.</span> <span className="text-muted-foreground">Everything the agents finished is still below. Choose New brief to start again.</span>
+        </div>
+      )}
       <div className="rounded-2xl border bg-card p-3 shadow-soft">
         <AgentRail steps={run.steps} now={now} />
       </div>
@@ -338,9 +360,14 @@ function RunView() {
         </div>
 
         <div className="xl:col-span-4">
-          <div className="sticky top-20 flex h-[calc(100vh-7rem)] min-h-[420px] flex-col overflow-hidden rounded-2xl border bg-card shadow-soft">
+          <div
+            className={cn(
+              'flex h-[70vh] min-h-[420px] flex-col overflow-hidden rounded-2xl border bg-card shadow-soft xl:sticky xl:top-20',
+              finished ? 'xl:h-[calc(100dvh-13.5rem)]' : 'xl:h-[calc(100dvh-7rem)]',
+            )}
+          >
             <div className="flex items-center gap-2 border-b px-4 py-3">
-              <span className="text-sm font-semibold">Agent trace</span>
+              <h2 className="text-sm font-semibold">Agent trace</h2>
               {running && <Loader2 className="size-3.5 animate-spin text-brand-500" />}
               <span className="ml-auto font-mono text-[11px] text-muted-foreground">{run.trace.length} events</span>
             </div>
@@ -351,25 +378,38 @@ function RunView() {
         </div>
       </div>
 
-      {(run.status === 'review' || run.status === 'handed-off') && (
-        <div className="sticky bottom-4 z-20 flex flex-wrap items-center gap-4 rounded-2xl bg-brand-900 px-5 py-4 text-white shadow-2xl">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-white/10">
+      {finished && (
+        <div
+          role="region"
+          aria-label="Next step"
+          className="sticky bottom-3 z-20 flex items-center gap-3 rounded-2xl bg-brand-900 px-3.5 py-3 text-white shadow-2xl ring-1 ring-white/10 sm:bottom-4 sm:gap-4 sm:px-5 sm:py-4"
+        >
+          <span className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-white/10 sm:flex" aria-hidden>
             <Users className="size-5 text-lime" />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="font-semibold">
-              {run.status === 'handed-off' ? 'Sent to Brand, Business & Risk' : `${cleared} of ${run.creatives.length} assets cleared by the QA agent${warnings ? `, ${warnings} with warnings` : ''}`}
+            <div className="text-sm leading-snug font-semibold sm:text-base">
+              {run.status === 'handed-off' ? (
+                'Sent to Brand, Business & Risk'
+              ) : (
+                <>
+                  <span className="sm:hidden">
+                    {cleared}/{run.creatives.length} cleared by QA
+                  </span>
+                  <span className="hidden sm:inline">{`${cleared} of ${run.creatives.length} assets cleared by the QA agent${warnings ? `, ${warnings} with warnings` : ''}`}</span>
+                </>
+              )}
             </div>
-            <div className="text-sm text-white/70">
+            <div className="hidden text-sm text-white/75 sm:block">
               {run.status === 'handed-off' ? 'All three review at the same time, not one after another.' : 'Your call now. Pick headlines, direct the visuals, then send for parallel approval.'}
             </div>
           </div>
           {run.status === 'handed-off' ? (
-            <Button size="lg" className="bg-lime text-brand-950 hover:bg-lime/90" onClick={() => navigate('/approvals')}>
+            <Button size="lg" className="shrink-0 bg-lime text-brand-950 hover:bg-lime/90 focus-visible:ring-white/70" onClick={() => navigate('/approvals')}>
               Open Approvals <ArrowRight />
             </Button>
           ) : (
-            <Button size="lg" className="h-11 bg-lime px-5 text-[15px] text-brand-950 hover:bg-lime/90" onClick={send}>
+            <Button size="lg" className="h-11 shrink-0 bg-lime px-4 text-[15px] text-brand-950 hover:bg-lime/90 focus-visible:ring-white/70 sm:px-5" onClick={send}>
               <Send /> Send {run.creatives.length} to approvers
             </Button>
           )}
@@ -394,11 +434,12 @@ export default function Agent() {
   const fileRef = useRef<HTMLInputElement>(null)
   return (
     <div className="space-y-6">
-      <Hero>
+      <Hero compact={!!run}>
         <input
           ref={fileRef}
           type="file"
           accept="application/json"
+          aria-label="Choose a saved run file"
           className="hidden"
           onChange={async (e) => {
             const file = e.target.files?.[0]

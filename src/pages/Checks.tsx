@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, CircleDashed, Loader2, ScanLine, Send, Undo2, XCircle, AlertTriangle, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { AssetThumb, Callout, EmptyState, JourneyPill, PageHeader, ToolBadge } from '@/components/common'
+import { AgentBadge, AssetThumb, Callout, EmptyState, JourneyPill, PageHeader, ToolBadge } from '@/components/common'
 import { CHECK_LABELS, overall, runChecks } from '@/data/checks'
 import { formats } from '@/data/formats'
 import type { Asset, CheckResult, CheckStatus } from '@/data/types'
@@ -135,7 +135,10 @@ export default function Checks() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-medium">{b.name}</div>
-                    <div className="text-[11px] text-muted-foreground">{formats[a.format].label}</div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      {formats[a.format].label}
+                      <AgentBadge asset={a} compact />
+                    </div>
                   </div>
                   {scan?.id === a.id ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : <StateBadge state={a.qaState} />}
                 </button>
@@ -153,6 +156,7 @@ export default function Checks() {
                   <div className="flex items-center gap-2">
                     <JourneyPill journey={selected.journey} />
                     <ToolBadge tool={selected.tool} />
+                    <AgentBadge asset={selected} />
                     <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">v{selected.version}</span>
                   </div>
                   <div className="text-base font-semibold">{brief.name}</div>

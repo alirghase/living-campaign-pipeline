@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { BriefDetail } from '@/components/BriefDetail'
-import { AssetThumb, Callout, JourneyPill, MemberAvatar, PageHeader, Segmented, SlaTimer, ToolBadge } from '@/components/common'
+import { HowMade } from '@/components/pipeline/HowMade'
+import { AgentBadge, AssetThumb, Callout, JourneyPill, MemberAvatar, PageHeader, Segmented, SlaTimer, ToolBadge } from '@/components/common'
 import { REVIEW_TYPES } from '@/data/assets'
 import { formats } from '@/data/formats'
 import { member, REVIEWER } from '@/data/team'
@@ -82,6 +83,7 @@ function Card({ asset, brief, col, onOpen }: { asset: Asset; brief: Brief; col: 
         <span className="text-[11px] whitespace-nowrap text-muted-foreground">{formats[asset.format].short}</span>
         <JourneyPill journey={asset.journey} />
       </div>
+      {asset.runId && <AgentBadge asset={asset} className="mb-2" />}
       {col !== 'approved' && <ReviewBadges asset={asset} />}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
         <span className="flex items-center gap-1 text-[11px] whitespace-nowrap text-muted-foreground">
@@ -152,6 +154,7 @@ function DetailPanel({ asset, brief, onClose }: { asset: Asset; brief: Brief; on
         <div className="flex items-center gap-2">
           <JourneyPill journey={asset.journey} />
           <ReviewBadges asset={asset} />
+          <AgentBadge asset={asset} />
           {asset.stage === 'approval' && <SlaTimer due={asset.slaDue} />}
         </div>
         <SheetTitle className="text-lg">
@@ -181,7 +184,7 @@ function DetailPanel({ asset, brief, onClose }: { asset: Asset; brief: Brief; on
           <div className="text-xs">
             CTA: <span className="font-medium">{asset.cta}</span>
           </div>
-          {asset.qa && (
+          {asset.qa && !asset.provenance && (
             <div className="rounded-lg bg-muted/50 p-2.5 text-xs">
               <div className="mb-1 font-semibold">Pre-check summary</div>
               {asset.qa.filter((c) => c.status !== 'pass').map((c) => (
@@ -201,8 +204,10 @@ function DetailPanel({ asset, brief, onClose }: { asset: Asset; brief: Brief; on
         </div>
       </div>
 
+      <HowMade asset={asset} />
+
       {asset.stage === 'approval' && (
-        <div className="mx-4 space-y-3 rounded-xl border p-3.5">
+        <div className="sticky bottom-3 z-10 mx-4 space-y-3 rounded-xl border bg-background p-3.5 shadow-[0_8px_30px_rgb(0_0_0/0.12)]">
           <div className="flex items-center gap-3">
             <span className="text-xs font-semibold">Review as</span>
             <Segmented

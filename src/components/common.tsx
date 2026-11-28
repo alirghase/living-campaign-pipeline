@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Info, Mail, Monitor } from 'lucide-react'
+import { Bot, Info, Mail, Monitor } from 'lucide-react'
 import { journeyLabel, channelLabel } from '@/data/formats'
 import { member } from '@/data/team'
-import type { Asset, Channel, Journey } from '@/data/types'
+import type { AgentProvenance, Asset, Channel, CheckResult, Journey } from '@/data/types'
+import { VISUAL_LABEL } from '@/lib/agentRuns'
 import { journeyClass } from '@/lib/colors'
 import { Creative } from '@/components/creative/Creative'
 import { useStore } from '@/store/useStore'
@@ -113,6 +114,16 @@ export function StatusDot({ health, pulse }: { health: 'green' | 'amber' | 'red'
 }
 
 export function MemberAvatar({ id, size = 'sm', showName }: { id: string | undefined; size?: 'xs' | 'sm' | 'md'; showName?: boolean }) {
+  if (id === 'agents') {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-950 text-lime dark:bg-lime/15">
+          <Bot className="size-3" />
+        </span>
+        {showName && <span className="text-xs">Agent team</span>}
+      </span>
+    )
+  }
   if (id === 'system') {
     return (
       <span className="inline-flex items-center gap-1.5">
@@ -181,6 +192,48 @@ export function ToolBadge({ tool }: { tool: Asset['tool'] }) {
     Gemini: 'text-brand-700 dark:text-brand-300 bg-brand-500/12',
   }[tool]
   return <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', c)}>{tool}</span>
+}
+
+/** Marks an asset the Campaign Agent team made, with a tooltip on how. Renders nothing for other assets. */
+export function AgentBadge({
+  asset,
+  compact,
+  className,
+}: {
+  asset: { runId?: string; provenance?: AgentProvenance; qa?: CheckResult[] | null }
+  compact?: boolean
+  className?: string
+}) {
+  if (!asset.runId) return null
+  const p = asset.provenance
+  const qa = asset.provenance?.qa ?? asset.qa
+  const passed = qa?.filter((c) => c.status === 'pass').length
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className={cn(
+            'inline-flex items-center gap-1 rounded-full bg-brand-950 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-lime dark:bg-lime/15',
+            className,
+          )}
+        >
+          <Bot className="size-3" />
+          {compact ? 'Agents' : 'Made by agents'}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-60">
+        <div className="font-semibold">Made by the Campaign Agent team</div>
+        {p && (
+          <div className="mt-0.5 opacity-80">
+            {VISUAL_LABEL[p.visualSource]}
+            {qa ? ` · QA ${passed}/${qa.length} passed` : ''}
+            {p.selfRepairs ? ` · ${p.selfRepairs} self-repair${p.selfRepairs > 1 ? 's' : ''}` : ''}
+            {p.mode === 'demo' ? ' · offline demo' : ''}
+          </div>
+        )}
+      </TooltipContent>
+    </Tooltip>
+  )
 }
 
 export function EmptyState({ children }: { children: ReactNode }) {

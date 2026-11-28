@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { AssetThumb, ChannelIcon, EmptyState, JourneyPill, MemberAvatar, PageHeader, Segmented, StatusBadge } from '@/components/common'
+import { AgentBadge, AssetThumb, ChannelIcon, EmptyState, JourneyPill, MemberAvatar, PageHeader, Segmented, StatusBadge } from '@/components/common'
 import { PublishDialog } from '@/components/PublishDialog'
 import { channels, formatList, formats } from '@/data/formats'
 import { member } from '@/data/team'
@@ -53,6 +53,7 @@ function LibraryCard({
         <div className="flex items-center gap-2">
           <JourneyPill journey={asset.journey} />
           <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">v{asset.version}</span>
+          <AgentBadge asset={asset} compact className="ml-auto" />
         </div>
         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
           <MemberAvatar id={asset.approvedBy} size="xs" />
@@ -225,6 +226,7 @@ export default function Library() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 font-medium">
                         {brief.name} <JourneyPill journey={brief.journey} />
+                        <AgentBadge asset={{ runId: brief.runId, ...items[0] }} />
                       </div>
                       <div className="text-xs text-muted-foreground">
                         1 brief → {items.length} channel asset{items.length === 1 ? '' : 's'} · “{brief.masterHeadline}”
