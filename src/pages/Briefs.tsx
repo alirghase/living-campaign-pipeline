@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { GitBranch, Plus, Recycle, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
@@ -12,6 +12,9 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { BriefDetail } from '@/components/BriefDetail'
+import { DraftWithAi, FieldLabel } from '@/components/briefs/DraftWithAi'
+import type { DraftResult } from '@/ai/agents'
+import { draftBriefWithSettings } from '@/ai/draft'
 import { Callout, ChannelIcon, ChannelIcons, JourneyPill, MemberAvatar, PageHeader, PriorityBadge, StatusBadge } from '@/components/common'
 import { channels } from '@/data/formats'
 import { journeyPresets } from '@/data/journeys'
@@ -22,29 +25,111 @@ import { D, fmtDate } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { routeMessage, useStore } from '@/store/useStore'
 
+type Field = 'name' | 'development' | 'journey' | 'objective' | 'audience' | 'headline' | 'messages' | 'channels' | 'priority'
+
+interface FormValues {
+  name: string
+  development: string
+  objective: string
+  audience: string
+  headline: string
+  messages: string
+  journey: Journey | null
+  selected: Channel[]
+  priority: Priority
+  ai: Field[]
+}
+
+const EMPTY: FormValues = { name: '', development: '', objective: '', audience: '', headline: '', messages: '', journey: null, selected: [], priority: 'Medium', ai: [] }
+
 function NewBriefDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const createBrief = useStore((s) => s.createBrief)
   const navigate = useNavigate()
-  const [name, setName] = useState('')
-  const [development, setDevelopment] = useState('')
-  const [objective, setObjective] = useState('')
-  const [audience, setAudience] = useState('')
-  const [journey, setJourney] = useState<Journey | null>(null)
-  const [selected, setSelected] = useState<Channel[]>([])
-  const [priority, setPriority] = useState<Priority>('Medium')
+  const [form, setForm] = useState<FormValues>(EMPTY)
   const [deadline, setDeadline] = useState(() => new Date(Date.now() + 7 * D).toISOString().slice(0, 10))
+  const { name, development, objective, audience, headline, messages, journey, selected, priority, ai } = form
+
+  // Draft with AI. The request box is never cleared by a draft, an error or a stop.
+  const [request, setRequest] = useState('')
+  const [drafting, setDrafting] = useState(false)
+  const [draftError, setDraftError] = useState<string | null>(null)
+  const [draft, setDraft] = useState<DraftResult | null>(null)
+  const [before, setBefore] = useState<FormValues | null>(null)
+  const abort = useRef<AbortController | null>(null)
 
   const preset = journey ? journeyPresets[journey] : null
   const valid = name.trim() && objective.trim() && journey && selected.length > 0
 
+  /** A person's edit: the field is theirs now, not the AI's. */
+  const edit = (field: Field, patch: Partial<FormValues>) => setForm((f) => ({ ...f, ...patch, ai: f.ai.filter((x) => x !== field) }))
+
   function pickJourney(j: Journey) {
-    setJourney(j)
-    setSelected(journeyPresets[j].defaultChannels)
-    if (!development) setDevelopment(j === 'rental' ? 'Oxenden Park, Herne Bay' : 'Hampton Beach, Peterborough')
+    setForm((f) => ({
+      ...f,
+      journey: j,
+      selected: journeyPresets[j].defaultChannels,
+      development: f.development || (j === 'rental' ? 'Oxenden Park, Herne Bay' : 'Hampton Beach, Peterborough'),
+      ai: f.ai.filter((x) => x !== 'journey' && x !== 'channels'),
+    }))
+  }
+
+  async function runDraft() {
+    const text = request.trim()
+    if (!text) return
+    abort.current?.abort()
+    const ctrl = new AbortController()
+    abort.current = ctrl
+    setDrafting(true)
+    setDraftError(null)
+    try {
+      const d = await draftBriefWithSettings(text, { signal: ctrl.signal })
+      if (ctrl.signal.aborted) return
+      const b = d.brief
+      setBefore(form)
+      setForm({
+        name: b.name,
+        development: b.development,
+        objective: b.objective,
+        audience: b.audience,
+        headline: b.masterHeadline,
+        messages: b.keyMessages.join('\n'),
+        journey: b.journey,
+        selected: b.channels,
+        priority: b.priority,
+        ai: ['name', 'development', 'journey', 'objective', 'audience', 'headline', 'messages', 'channels', 'priority'],
+      })
+      setDraft(d)
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') setDraftError(null)
+      else setDraftError((e as Error).message || 'Something went wrong.')
+    } finally {
+      if (abort.current === ctrl) {
+        abort.current = null
+        setDrafting(false)
+      }
+    }
+  }
+
+  function stopDraft() {
+    abort.current?.abort()
+    abort.current = null
+    setDrafting(false)
+  }
+
+  function undoDraft() {
+    if (!before) return
+    setForm(before)
+    setBefore(null)
+    setDraft(null)
   }
 
   function submit(route: boolean) {
     if (!journey) return
+    const keyMessages = messages
+      .split('\n')
+      .map((m) => m.trim())
+      .filter(Boolean)
+      .slice(0, 4)
     createBrief(
       {
         name: name.trim(),
@@ -55,15 +140,17 @@ function NewBriefDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
         channels: selected,
         priority,
         deadline: new Date(deadline).getTime() + 17 * 3_600_000,
+        keyMessages: keyMessages.length ? keyMessages : undefined,
+        masterHeadline: headline.trim() || undefined,
       },
       route,
     )
     onOpenChange(false)
-    setName('')
-    setObjective('')
-    setAudience('')
-    setJourney(null)
-    setSelected([])
+    setForm(EMPTY)
+    setRequest('')
+    setDraft(null)
+    setBefore(null)
+    setDraftError(null)
     if (route) toast.success(routeMessage(journey), { action: { label: 'View queue', onClick: () => navigate('/routing') } })
     else toast('Saved as draft')
   }
@@ -73,19 +160,34 @@ function NewBriefDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Create new brief</DialogTitle>
-          <DialogDescription>One structured brief. The pipeline adapts it for every channel you select.</DialogDescription>
+          <DialogDescription>One structured brief. The pipeline adapts it for every channel you select. Describe it in your own words and let the Brief Strategist draft it, or fill it in yourself.</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-4">
+          <DraftWithAi
+            request={request}
+            onRequestChange={setRequest}
+            drafting={drafting}
+            error={draftError}
+            result={draft}
+            canUndo={!!before}
+            onDraft={runDraft}
+            onStop={stopDraft}
+            onUndo={undoDraft}
+          />
           <div className="space-y-1.5">
-            <Label>Campaign name</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Rental Spring Launch Leeds" />
+            <FieldLabel htmlFor="nb-name" ai={ai.includes('name')}>
+              Campaign name
+            </FieldLabel>
+            <Input id="nb-name" value={name} maxLength={80} onChange={(e) => edit('name', { name: e.target.value })} placeholder="e.g. Rental Spring Launch Leeds" />
           </div>
           <div className="space-y-1.5">
-            <Label>Development</Label>
-            <Input value={development} onChange={(e) => setDevelopment(e.target.value)} placeholder="e.g. Lapwings, Burleyfields, Stafford" />
+            <FieldLabel htmlFor="nb-dev" ai={ai.includes('development')}>
+              Development
+            </FieldLabel>
+            <Input id="nb-dev" value={development} onChange={(e) => edit('development', { development: e.target.value })} placeholder="e.g. Lapwings, Burleyfields, Stafford" />
           </div>
           <div className="col-span-2 space-y-1.5">
-            <Label>Journey</Label>
+            <FieldLabel ai={ai.includes('journey')}>Journey</FieldLabel>
             <div className="grid grid-cols-2 gap-3">
               {(['rental', 'shared'] as Journey[]).map((j) => (
                 <button
@@ -128,21 +230,38 @@ function NewBriefDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
             </div>
           )}
           <div className="space-y-1.5">
-            <Label>Objective</Label>
-            <Textarea value={objective} onChange={(e) => setObjective(e.target.value)} rows={3} placeholder="What should this campaign achieve?" />
+            <FieldLabel htmlFor="nb-objective" ai={ai.includes('objective')}>
+              Objective
+            </FieldLabel>
+            <Textarea id="nb-objective" value={objective} onChange={(e) => edit('objective', { objective: e.target.value })} rows={3} placeholder="What should this campaign achieve?" />
           </div>
           <div className="space-y-1.5">
-            <Label>Target audience</Label>
-            <Textarea value={audience} onChange={(e) => setAudience(e.target.value)} rows={3} placeholder="Who are we talking to?" />
+            <FieldLabel htmlFor="nb-audience" ai={ai.includes('audience')}>
+              Target audience
+            </FieldLabel>
+            <Textarea id="nb-audience" value={audience} onChange={(e) => edit('audience', { audience: e.target.value })} rows={3} placeholder="Who are we talking to?" />
+          </div>
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="nb-headline" ai={ai.includes('headline')}>
+              Master headline
+            </FieldLabel>
+            <Input id="nb-headline" value={headline} maxLength={90} onChange={(e) => edit('headline', { headline: e.target.value })} placeholder="e.g. Make your move to Lapwings" />
+            <p className="text-[11px] text-muted-foreground">{headline.length}/60 characters. Every channel adapts from this line.</p>
+          </div>
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="nb-messages" ai={ai.includes('messages')}>
+              Key messages
+            </FieldLabel>
+            <Textarea id="nb-messages" value={messages} onChange={(e) => edit('messages', { messages: e.target.value })} rows={3} placeholder={'One per line, 3 or 4 work best'} />
           </div>
           <div className="col-span-2 space-y-1.5">
-            <Label>Channels</Label>
+            <FieldLabel ai={ai.includes('channels')}>Channels</FieldLabel>
             <div className="flex flex-wrap gap-2">
               {channels.map((c) => {
                 const on = selected.includes(c.id)
                 return (
                   <label key={c.id} className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs', on && 'border-primary/50 bg-primary/8')}>
-                    <Checkbox checked={on} onCheckedChange={(v) => setSelected((s) => (v ? [...s, c.id] : s.filter((x) => x !== c.id)))} />
+                    <Checkbox checked={on} onCheckedChange={(v) => edit('channels', { selected: v ? [...selected, c.id] : selected.filter((x) => x !== c.id) })} />
                     <ChannelIcon channel={c.id} className="size-3.5" />
                     {c.label}
                   </label>
@@ -151,8 +270,8 @@ function NewBriefDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label>Priority</Label>
-            <Select value={priority} onValueChange={(v) => setPriority(v as Priority)}>
+            <FieldLabel ai={ai.includes('priority')}>Priority</FieldLabel>
+            <Select value={priority} onValueChange={(v) => edit('priority', { priority: v as Priority })}>
               <SelectTrigger className="w-full">
                 <SelectValue />
               </SelectTrigger>
