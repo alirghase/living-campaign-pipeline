@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { useRun } from '@/ai/runStore'
 import { assets as seedAssets, createAsset, REVIEW_TYPES } from '@/data/assets'
 import { briefs as seedBriefs, defaultFormats } from '@/data/briefs'
 import { overall, runChecks } from '@/data/checks'
@@ -6,7 +7,7 @@ import { generateCopy } from '@/data/copy'
 import { formats, journeyLabel } from '@/data/formats'
 import { journeyPresets } from '@/data/journeys'
 import { CURRENT_USER_ID, REVIEWER } from '@/data/team'
-import type { Asset, Brief, Channel, CheckStatus, Journey, JourneyFilter, Priority, ReviewType } from '@/data/types'
+import type { AgentRunSummary, Asset, Brief, Channel, CheckStatus, Journey, JourneyFilter, Priority, ReviewType } from '@/data/types'
 import { D, H } from '@/lib/time'
 
 export interface NewBriefInput {
@@ -27,6 +28,8 @@ type Decision = 'approved' | 'changes' | 'rejected'
 interface State {
   briefs: Brief[]
   assets: Asset[]
+  /** Agent runs handed to people this session, newest first. Feeds Measurement. */
+  agentRuns: AgentRunSummary[]
   journey: JourneyFilter
   pilot: boolean
   theme: 'dark' | 'light'
@@ -48,7 +51,7 @@ interface State {
   publish: (assetIds: string[]) => void
   toggleDelivery: (assetId: string) => void
   reuse: (assetId: string) => string
-  importCampaign: (brief: Brief, assets: Asset[]) => void
+  importCampaign: (brief: Brief, assets: Asset[], run?: AgentRunSummary) => void
   reset: () => void
 }
 
@@ -68,6 +71,7 @@ function log(a: Asset, action: string, actorId = CURRENT_USER_ID): Asset['audit'
 export const useStore = create<State>((set, get) => ({
   briefs: seedBriefs,
   assets: seedAssets,
+  agentRuns: [],
   journey: 'all',
   pilot: false,
   theme: 'light',
@@ -286,6 +290,7 @@ export const useStore = create<State>((set, get) => ({
       routedAt: undefined,
       deadline: now + 7 * D,
       reusedFrom: src.id,
+      runId: undefined,
       masterHeadline: asset.headlines[0],
       objective: `Reuse approved ${formats[asset.format].label} from "${src.name}". ${src.objective}`,
     }
@@ -293,9 +298,19 @@ export const useStore = create<State>((set, get) => ({
     return id
   },
 
-  importCampaign: (brief, assets) => set((s) => ({ briefs: [brief, ...s.briefs], assets: [...assets, ...s.assets] })),
+  importCampaign: (brief, assets, run) =>
+    set((s) => ({
+      briefs: [brief, ...s.briefs.filter((b) => b.id !== brief.id)],
+      assets: [...assets, ...s.assets.filter((a) => a.briefId !== brief.id)],
+      agentRuns: run ? [run, ...s.agentRuns.filter((r) => r.briefId !== run.briefId)] : s.agentRuns,
+    })),
 
-  reset: () => set({ briefs: seedBriefs, assets: seedAssets, journey: 'all', pilot: false, search: '' }),
+  reset: () => {
+    set({ briefs: seedBriefs, assets: seedAssets, agentRuns: [], journey: 'all', pilot: false, search: '' })
+    // A run already handed to people now points at a campaign that no longer exists, so clear it from the Campaign Agent too.
+    // (The two stores import each other, which is safe because each only touches the other inside actions.)
+    if (useRun.getState().run?.status === 'handed-off') useRun.getState().clear()
+  },
 }))
 
 export const routeMessage = (j: Journey) => `Auto-routed to the ${journeyLabel[j]} queue`

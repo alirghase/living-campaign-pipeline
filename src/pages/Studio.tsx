@@ -4,7 +4,7 @@ import { AlertTriangle, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { AssetThumb, Callout, ChannelIcon, EmptyState, JourneyPill, PageHeader, StatusBadge, ToolBadge } from '@/components/common'
+import { AgentBadge, AssetThumb, Callout, ChannelIcon, EmptyState, JourneyPill, PageHeader, StatusBadge, ToolBadge } from '@/components/common'
 import { channels, formatList, formats } from '@/data/formats'
 import { PILOT_BRIEF_ID } from '@/data/briefs'
 import type { Asset, Brief } from '@/data/types'
@@ -27,6 +27,7 @@ export function AssetCard({ asset, brief }: { asset: Asset; brief: Brief }) {
   const f = formats[asset.format]
   const returned = asset.stage === 'creation' && (asset.qaState === 'fail' || asset.qaState === 'warn')
   const failed = asset.qa?.find((c) => c.status !== 'pass')
+  const asked = asset.stage === 'creation' ? (['brand', 'business', 'risk'] as const).find((t) => asset.reviews[t].status === 'changes' || asset.reviews[t].status === 'rejected') : undefined
   const editable = asset.stage === 'creation' || asset.stage === 'qa'
 
   return (
@@ -54,6 +55,15 @@ export function AssetCard({ asset, brief }: { asset: Asset; brief: Brief }) {
             <AlertTriangle className="mt-0.5 size-3 shrink-0" /> Returned from pre-checks: {failed.detail}. Regenerate to fix.
           </div>
         )}
+        {asked && (
+          <div className="flex items-start gap-1.5 rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">
+            <AlertTriangle className="mt-0.5 size-3 shrink-0" />
+            <span>
+              {asked[0].toUpperCase() + asked.slice(1)} {asset.reviews[asked].status === 'rejected' ? 'rejected it' : 'asked for changes'}
+              {asset.reviews[asked].comment ? `: “${asset.reviews[asked].comment}”` : '.'}
+            </span>
+          </div>
+        )}
         <ol className="space-y-1 text-xs">
           {asset.headlines.map((h, i) => (
             <li key={h + i} className={cn('flex gap-1.5', i > 0 && 'text-muted-foreground')}>
@@ -65,6 +75,7 @@ export function AssetCard({ asset, brief }: { asset: Asset; brief: Brief }) {
         <div className="mt-auto flex items-center gap-1.5 pt-1">
           <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">v{asset.version}</span>
           <ToolBadge tool={asset.tool} />
+          <AgentBadge asset={asset} compact />
           <StatusBadge status={STAGE_LABEL[asset.stage]} className="ml-auto bg-muted text-muted-foreground" />
         </div>
         {editable && (
