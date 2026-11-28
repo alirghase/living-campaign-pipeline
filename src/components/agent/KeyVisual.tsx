@@ -64,7 +64,7 @@ export function KeyVisual({ run }: { run: Run }) {
           <Button
             size="sm"
             disabled={!canUpload || freeBusy || busy}
-            className={cn('w-full', canUpload && 'bg-brand-700 hover:bg-brand-800')}
+            className={cn('h-auto min-h-8 w-full py-1.5 whitespace-normal', canUpload && 'bg-brand-700 hover:bg-brand-800')}
             title="Sends only the scene description (no brief, names or numbers) to pollinations.ai, a free image service. Images carry its small watermark."
             onClick={async () => {
               setFreeBusy(true)
@@ -78,9 +78,9 @@ export function KeyVisual({ run }: { run: Run }) {
               }
             }}
           >
-            {freeBusy ? <Loader2 className="animate-spin" /> : <Wand2 />} {freeBusy ? 'Generating… (up to a minute)' : 'Generate free with Pollinations'}
+            {freeBusy ? <Loader2 className="animate-spin" /> : <Wand2 />} {freeBusy ? 'Generating… up to 1 min' : 'Generate free image'}
           </Button>
-          <div className="text-[10px] leading-snug text-muted-foreground">Sends only the scene description. Free images are 1024px wide with a small watermark. Or use Gemini yourself:</div>
+          <div className="text-[10px] leading-snug text-muted-foreground">Free service: Pollinations. Sends only the scene description; images are 1024px wide with a small watermark. Or use Gemini yourself:</div>
           <div className="flex flex-wrap gap-1.5">
             <Button size="sm" variant="outline" onClick={copy}>
               {copied ? <Check /> : <Copy />} {copied ? 'Copied' : '1. Copy prompt'}

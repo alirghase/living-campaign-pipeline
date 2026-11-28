@@ -47,7 +47,7 @@ Your key stays in your browser (`localStorage`) and is sent only to `generativel
 
 On Google's free tier, the text, vision and QA agents work, but image models have a quota of 0. Under **Creative concept** you have two free options, and either one is then applied to every format and re-checked by the QA agent:
 
-- **Generate free with Pollinations:** one click. It sends only the scene description (no brief, names or numbers) to the free [Pollinations](https://pollinations.ai) service. The image is 1024px wide with a small "pollinations.ai" watermark. The keyless tier only accepts requests from approved web addresses such as the published site, so it won't work from `localhost`, and it can be busy (the button retries).
+- **Generate free image:** one click. It sends only the scene description (no brief, names or numbers) to the free [Pollinations](https://pollinations.ai) service. The image is 1024px wide with a small "pollinations.ai" watermark. The keyless tier only accepts requests from approved web addresses such as the published site, so it won't work from `localhost`, and it can be busy (the button retries).
 - **Make it in the Gemini app:** copy the prompt, generate the image there, download it and upload it.
 
 With billing enabled, the Image Generator does this itself: one key visual, then re-frames for each format.
