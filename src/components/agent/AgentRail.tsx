@@ -29,38 +29,45 @@ function Node({ id, step, now }: { id: AgentId; step: AgentStep; now: number }) 
   const Icon = AGENT_ICON[id]
   const running = step.status === 'running'
   const elapsed = step.startedAt ? Math.max(0, (step.endedAt ?? now) - step.startedAt) : 0
+  const state = step.status === 'done' ? 'done' : step.status === 'error' ? 'stopped' : running ? (id === 'human' ? 'waiting for you' : 'working') : 'not started'
   return (
     <div
       className={cn(
-        'relative flex min-w-0 flex-1 items-start gap-2.5 rounded-xl border bg-card p-3 transition-all lg:self-center',
+        'relative flex min-w-0 flex-1 items-start gap-2.5 rounded-xl border bg-card p-3 transition-all lg:flex-col lg:gap-2 lg:self-center',
         running && 'border-lime/70 shadow-[0_0_0_3px_rgb(108_245_121/0.25)]',
         step.status === 'done' && 'border-brand-500/30',
         step.status === 'error' && 'border-destructive/50',
         step.status === 'idle' && 'opacity-60',
       )}
     >
-      <span className={cn('relative flex size-8 shrink-0 items-center justify-center rounded-lg', AGENT_TINT[id], running && 'agent-pulse')}>
-        <Icon className="size-4" />
-        {step.status === 'done' && (
-          <span className="absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-brand-500 text-white ring-2 ring-card">
-            <Check className="size-2.5" strokeWidth={3} />
-          </span>
-        )}
-        {step.status === 'error' && (
-          <span className="absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-destructive text-white ring-2 ring-card">
-            <X className="size-2.5" strokeWidth={3} />
-          </span>
-        )}
-      </span>
+      <div className="flex shrink-0 items-center gap-2 lg:w-full">
+        <span className={cn('relative flex size-8 shrink-0 items-center justify-center rounded-lg', AGENT_TINT[id], running && 'agent-pulse')} aria-hidden>
+          <Icon className="size-4" />
+          {step.status === 'done' && (
+            <span className="absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-brand-500 text-white ring-2 ring-card">
+              <Check className="size-2.5" strokeWidth={3} />
+            </span>
+          )}
+          {step.status === 'error' && (
+            <span className="absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-destructive text-white ring-2 ring-card">
+              <X className="size-2.5" strokeWidth={3} />
+            </span>
+          )}
+        </span>
+        {elapsed > 0 && <span className="ml-auto hidden font-mono text-[10px] text-muted-foreground tabular-nums lg:block">{fmtMs(elapsed)}</span>}
+      </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <span className="text-[13px] leading-tight font-semibold">{def.name}</span>
-          {running && id !== 'human' && <Loader2 className="size-3 shrink-0 animate-spin text-brand-500" />}
+          <span className="text-[13px] leading-tight font-semibold">
+            {def.name}
+            <span className="sr-only">: {state}.</span>
+          </span>
+          {running && id !== 'human' && <Loader2 className="size-3 shrink-0 animate-spin text-brand-500" aria-hidden />}
+          {elapsed > 0 && <span className="ml-auto font-mono text-[10px] font-normal text-muted-foreground tabular-nums lg:hidden">{fmtMs(elapsed)}</span>}
         </div>
-        <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+        <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground lg:line-clamp-3">
           {step.summary ?? (running ? (id === 'human' ? 'Waiting for your decision' : 'Working…') : step.status === 'idle' ? def.role : '')}
         </div>
-        {elapsed > 0 && <div className="mt-1 font-mono text-[10px] text-muted-foreground tabular-nums">{fmtMs(elapsed)}</div>}
       </div>
     </div>
   )
@@ -79,7 +86,7 @@ export function AgentRail({ steps, now }: { steps: Record<AgentId, AgentStep>; n
   const done = (id: AgentId) => steps[id].status === 'done'
   const running = (id: AgentId) => steps[id].status === 'running'
   return (
-    <div className="flex flex-col gap-2 lg:flex-row lg:items-stretch">
+    <div role="group" aria-label="Agent team progress" className="flex flex-col gap-2 lg:flex-row lg:items-stretch">
       <Node id="strategist" step={steps.strategist} now={now} />
       <Link done={done('strategist')} active={running('router')} />
       <Node id="router" step={steps.router} now={now} />

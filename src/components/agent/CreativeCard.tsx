@@ -132,7 +132,14 @@ export function CreativeCard({ c, journey, seed, view, locked, location }: { c: 
                   {passed}/{c.qa.length} passed
                 </span>
               </div>
-              <div className="flex gap-1">
+              <ul className="sr-only">
+                {c.qa.map((q) => (
+                  <li key={q.id}>
+                    {q.label}: {q.status === 'pass' ? 'passed' : q.status === 'warn' ? 'warning' : 'failed'}. {q.detail}
+                  </li>
+                ))}
+              </ul>
+              <div className="flex gap-1" aria-hidden>
                 {c.qa.map((q) => (
                   <Tooltip key={q.id}>
                     <TooltipTrigger asChild>
