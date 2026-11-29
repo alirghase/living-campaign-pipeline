@@ -206,9 +206,11 @@ export const useRun = create<RunState>((set, get) => {
             const b = await res.blob()
             if (!b.type.startsWith('image/')) throw new Error('The free image service did not return an image. Try again in a minute.')
             blob = b
-          } else if (res.status === 503 || res.status === 429) {
-            if (attempt === 5) throw new Error('The free image service is busy right now. Try again in a minute.')
-            log('imager', 'warn', `The free image service is busy. Retrying in 10s (attempt ${attempt + 1} of 5).`)
+          } else if (res.status === 503 || res.status === 429 || res.status === 402) {
+            // 402 is how the free tier says "too many anonymous requests right now"; it clears within minutes.
+            const why = res.status === 402 ? 'is at its free limit' : 'is busy'
+            if (attempt === 5) throw new Error(`The free image service ${why} right now. Try again in a minute.`)
+            log('imager', 'warn', `The free image service ${why}. Retrying in 10s (attempt ${attempt + 1} of 5).`)
             await new Promise((r) => setTimeout(r, 10_500))
           } else if (res.status === 403) {
             throw new Error('The free image service only accepts requests from approved web addresses, such as the published site. It does not work from a local or unlisted address.')
