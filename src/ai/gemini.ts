@@ -165,7 +165,9 @@ const health: Map<string, number> = (() => {
 })()
 
 function benchModel(model: string, e: GeminiError) {
-  const sec = e.status === 404 ? 6 * 3600 : e.status === 429 ? (e.quotaExhausted ? Math.max(e.retryAfter ?? 0, 3600) : (e.retryAfter ?? 20)) : e.status === 504 ? 300 : 90
+  // A zero quota or a used-up daily quota won't come back within the hour; anything else retries when Google says.
+  const hard = e.status === 429 && /limit: 0\b|per day/i.test(e.raw ?? '')
+  const sec = e.status === 404 ? 6 * 3600 : e.status === 429 ? (hard ? Math.max(e.retryAfter ?? 0, 3600) : (e.retryAfter ?? 20)) : e.status === 504 ? 300 : 90
   health.set(model, Date.now() + sec * 1000)
   try {
     localStorage.setItem(HEALTH_KEY, JSON.stringify(Object.fromEntries(health)))
@@ -184,14 +186,32 @@ export function resetModelHealth() {
   }
 }
 
-/** Healthy models first, in preference order; briefly benched ones after; long-benched ones only as a last resort. */
+/** A model benched this long is out of quota or missing for this key; calling it again is wasted time. */
+const LONG_BENCH_MS = 10 * 60_000
+
+/**
+ * Healthy models first, in preference order; briefly benched ones after; models benched for a
+ * few minutes only as a last resort. Returns nothing when every model is out for the long haul.
+ */
 function healthOrder(models: string[]) {
   const now = Date.now()
   const until = (m: string) => health.get(m) ?? 0
   const ok = models.filter((m) => until(m) <= now)
   const soon = models.filter((m) => until(m) > now && until(m) - now < 60_000).sort((a, b) => until(a) - until(b))
   const later = models.filter((m) => until(m) - now >= 60_000)
-  return ok.length + soon.length ? [...ok, ...soon] : later
+  if (ok.length + soon.length) return [...ok, ...soon]
+  return later.every((m) => until(m) - now >= LONG_BENCH_MS) ? [] : later
+}
+
+/** Thrown without a network call when every model in the list is known to be out of quota or unavailable. */
+function allBenched(models: string[]) {
+  const back = Math.min(...models.map((m) => health.get(m) ?? 0))
+  const at = new Date(back).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return new GeminiError(
+    `No model in this list can answer on this key: ${models.length === 1 ? 'it is' : `all ${models.length} are`} out of quota or unavailable until about ${at}. Enable billing in Google AI Studio, then reconnect in AI settings.`,
+    429,
+    { quotaExhausted: true },
+  )
 }
 
 /** Errors worth trying the next model for. Bad requests and bad keys are not. */
@@ -209,7 +229,9 @@ export async function withModels<T>(
 ): Promise<{ result: T; model: string }> {
   let lastErr: unknown
   for (let round = 0; round < 2; round++) {
-    const list = healthOrder([...new Set(models.filter(Boolean))])
+    const unique = [...new Set(models.filter(Boolean))]
+    const list = healthOrder(unique)
+    if (!list.length) throw round === 0 ? allBenched(unique) : lastErr
     let wait = 0
     for (let i = 0; i < list.length; i++) {
       try {
