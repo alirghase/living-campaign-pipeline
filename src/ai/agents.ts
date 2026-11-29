@@ -753,6 +753,9 @@ async function vision(ctx: RunContext, c: RunCreative, b: StructuredBrief, journ
 
 const overall = (qa: CheckResult[]): QaState => (qa.some((q) => q.status === 'fail') ? 'fail' : qa.some((q) => q.status === 'warn') ? 'warn' : 'pass')
 
+/** Checks that judge the photograph rather than the copy. */
+const IMAGE_CHECKS = new Set(['logo', 'palette'])
+
 async function qaOne(ctx: RunContext, format: FormatId, b: StructuredBrief, routing: Routing, art: ArtDirection) {
   const journey = routing.journey
   const update = (patch: Partial<RunCreative>) => ctx.patch((r) => ({ creatives: r.creatives.map((x) => (x.format === format ? { ...x, ...patch } : x)) }))
@@ -770,20 +773,38 @@ async function qaOne(ctx: RunContext, format: FormatId, b: StructuredBrief, rout
       ctx.log('qa', state === 'fail' ? 'error' : 'result', `${formats[c.format].short}: ${state === 'pass' ? 'passed 8/8' : state === 'warn' ? `passed with ${qa.filter((q) => q.status === 'warn').length} warning(s)` : 'still failing, flagged for people'}`)
       return
     }
+    // Photo problems (stray text, watermarks, off-brand look) can only be fixed by a new image.
+    // Copy problems go back to the Copywriter.
+    const imageFails = failed.filter((q) => IMAGE_CHECKS.has(q.id))
+    const copyFails = failed.filter((q) => !IMAGE_CHECKS.has(q.id))
+    const run = ctx.get()
+    const repaintable = ctx.live && !!c.image && !run.imageBlocked && !run.visualSource
+    const toPeople = () => {
+      update({ qa, qaState: 'fail', status: 'ready', notes: v.notes || undefined })
+      ctx.log(
+        'qa',
+        'handoff',
+        `${formats[c.format].short}: the photo needs a person (${imageFails.map((q) => q.label.toLowerCase()).join(', ')}). New copy won't fix that, so I've flagged it instead of retrying. Refine the visual or upload a cleaner one.`,
+        imageFails.map((q) => q.detail),
+      )
+    }
+    if (imageFails.length && !repaintable && !copyFails.length) return toPeople()
+
     ctx.patch((r) => ({ stats: { ...r.stats, fixes: r.stats.fixes + 1 } }))
     update({ qa, qaState: 'fail', status: 'fixing' })
-    const imageIssue = failed.some((q) => q.id === 'logo')
-    ctx.log('qa', 'handoff', `${formats[c.format].short} failed ${failed.map((q) => q.label.toLowerCase()).join(', ')}. Sending back to the ${imageIssue ? 'Image Generator' : 'Copywriter'}.`, failed.map((q) => q.detail))
-    if (imageIssue && ctx.live && c.image) {
+    const toImager = imageFails.length > 0 && repaintable
+    ctx.log('qa', 'handoff', `${formats[c.format].short} failed ${failed.map((q) => q.label.toLowerCase()).join(', ')}. Sending back to the ${toImager ? 'Image Generator' : 'Copywriter'}.`, failed.map((q) => q.detail))
+    if (toImager) {
       try {
-        const image = await paint(ctx, `${adaptPromptFor(art, c.aspect)}\nThe previous attempt contained visible text or logos. Remove all of them.`, c.aspect, ctx.get().masterImage ? [ctx.get().masterImage!] : undefined)
+        const image = await paint(ctx, `${adaptPromptFor(art, c.aspect)}\nThe previous attempt was rejected: ${imageFails.map((q) => q.detail).join('; ')}. Fix that, and keep the image free of any text or logos.`, c.aspect, run.masterImage ? [run.masterImage] : undefined)
         update({ image, revisions: c.revisions + 1 })
         continue
       } catch (e) {
         if (isAbort(e)) throw e
+        if (!copyFails.length) return toPeople()
       }
     }
-    const fixed = await reviseCopy(ctx, b, journey, c, failed.map((q) => q.detail))
+    const fixed = await reviseCopy(ctx, b, journey, c, copyFails.map((q) => q.detail))
     ctx.log('copywriter', 'result', `Revised ${formats[c.format].short}: "${fixed.headlines[0]}"`)
     update({ ...fixed, selected: 0, revisions: c.revisions + 1 })
   }
