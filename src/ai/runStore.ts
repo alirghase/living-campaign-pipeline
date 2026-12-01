@@ -8,7 +8,7 @@ import { D, H } from '@/lib/time'
 import { useStore } from '@/store/useStore'
 import { AGENTS, recheckQa, refineImage, runPipeline, type AgentId, type AgentStep, type Run, type RunContext, type TraceEvent } from './agents'
 import { sceneUrl } from './scene'
-import { fallbacksOf, isLive, useAiSettings } from './settings'
+import { fallbacksOf, isLive, runImageModel, useAiSettings } from './settings'
 
 const idleSteps = () => Object.fromEntries(AGENTS.map((a) => [a.id, { status: 'idle' } as AgentStep])) as Record<AgentId, AgentStep>
 
@@ -59,7 +59,8 @@ export const useRun = create<RunState>((set, get) => {
       live,
       key: settings.apiKey,
       models: r.models,
-      fallbacks: fallbacksOf(settings),
+      fallbacks: fallbacksOf({ ...settings, budget: r.budget }),
+      budget: r.budget,
       signal,
       get: () => get().run!,
       patch,
@@ -113,7 +114,8 @@ export const useRun = create<RunState>((set, get) => {
         trace: [],
         startedAt: Date.now(),
         stats: { calls: 0, images: 0, tokens: 0, fixes: 0 },
-        models: { text: settings.textModel, image: settings.imageModel },
+        models: { text: settings.textModel, image: runImageModel(settings) },
+        budget: live && settings.budget,
       }
       set({ run })
       const ctx = makeCtx(live, controller.signal)
@@ -163,7 +165,7 @@ export const useRun = create<RunState>((set, get) => {
         }
         if (isLive(settings) && c.image) {
           log('imager', 'tool', `gemini.generateContent · ${settings.imageModel} · edit with reference`, { instruction })
-          const image = await refineImage({ key: settings.apiKey, models: [settings.imageModel, ...fallbacksOf(settings).image], image: c.image, instruction, aspect: c.aspect })
+          const image = await refineImage({ key: settings.apiKey, models: [runImageModel(settings), ...fallbacksOf(settings).image], image: c.image, instruction, aspect: c.aspect })
           patch((run) => ({
             creatives: run.creatives.map((x) => (x.format === format ? { ...x, image, revisions: x.revisions + 1 } : x)),
             stats: { ...run.stats, calls: run.stats.calls + 1, images: run.stats.images + 1 },

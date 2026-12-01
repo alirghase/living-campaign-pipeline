@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { Segmented } from '@/components/common'
 import { isLive, useAiSettings, type AiMode } from '@/ai/settings'
 import { cn } from '@/lib/utils'
@@ -134,6 +135,20 @@ export function AiSettingsDialog({ children }: { children: ReactNode }) {
               <Label className="text-xs">Image model</Label>
               <ModelSelect value={s.imageModel} options={s.available.image} onChange={(imageModel) => s.save({ imageModel })} />
             </div>
+          </div>
+
+          <div className="flex items-start justify-between gap-4 rounded-lg border px-3 py-2.5">
+            <div className="space-y-0.5">
+              <Label htmlFor="budget-mode" className="text-xs">
+                Budget mode
+              </Label>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                {s.budget
+                  ? 'One Gemini image per run, cropped for every format. Never uses a Pro image model, and QA flags photo problems for a person instead of re-painting. Roughly $0.07–0.10 per run on a paid key.'
+                  : 'A new image for every format, Pro image models as a fallback, and QA re-paints photos it rejects. Roughly $0.30–0.55 per run on a paid key, more if a Pro model steps in.'}
+              </p>
+            </div>
+            <Switch id="budget-mode" checked={s.budget} onCheckedChange={(budget) => s.save({ budget })} className="mt-0.5" />
           </div>
 
           <div className="rounded-lg bg-muted px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">

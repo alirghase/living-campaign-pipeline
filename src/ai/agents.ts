@@ -139,6 +139,8 @@ export interface Run {
   uploadedVisual?: boolean
   /** Where a supplied key visual came from, for the label on it. */
   visualSource?: 'upload' | 'pollinations'
+  /** Budget mode: one Gemini image per run, cropped for every format. */
+  budget?: boolean
 }
 
 /** What the orchestrator needs from the store. */
@@ -148,6 +150,8 @@ export interface RunContext {
   models: { text: string; image: string }
   /** Other models on the key, tried in order when the preferred one is overloaded or out of quota. */
   fallbacks: { text: string[]; image: string[] }
+  /** One image per run, cropped for every format; QA flags photo problems instead of re-painting. */
+  budget?: boolean
   signal: AbortSignal
   get: () => Run
   patch: (fn: (r: Run) => Partial<Run>) => void
@@ -602,7 +606,14 @@ async function imager(ctx: RunContext, art: ArtDirection) {
   const setAspect = (aspect: AspectRatio, patch: Partial<RunCreative>) =>
     ctx.patch((r) => ({ creatives: r.creatives.map((c) => (c.aspect === aspect ? { ...c, ...patch } : c)) }))
 
-  ctx.log('imager', 'thought', `One key visual at ${master}, then ${aspects.length - 1} re-frames using it as a reference so every format shows the same homes and people.`)
+  const others = aspects.length - 1
+  ctx.log(
+    'imager',
+    'thought',
+    ctx.live && ctx.budget
+      ? `Budget mode: one key visual at ${master}, cropped for the other ${others} format${others === 1 ? '' : 's'} by the layout system. One image instead of ${aspects.length}.`
+      : `One key visual at ${master}, then ${others} re-frames using it as a reference so every format shows the same homes and people.`,
+  )
   ctx.patch((r) => ({ creatives: r.creatives.map((c) => ({ ...c, status: 'painting' })) }))
 
   if (!ctx.live) {
@@ -622,6 +633,11 @@ async function imager(ctx: RunContext, art: ArtDirection) {
     ctx.patch(() => ({ masterImage }))
     setAspect(master, { image: masterImage, imagePrompt: prompt, status: 'checking' })
     ctx.log('imager', 'result', `Key visual ready (${master}).`)
+    if (ctx.budget) {
+      for (const a of aspects.slice(1)) setAspect(a, { image: masterImage, imagePrompt: prompt, status: 'checking' })
+      ctx.log('imager', 'result', `Budget mode: cropped the key visual for ${others} more format${others === 1 ? '' : 's'}, saving ${others} image${others === 1 ? '' : 's'}.`)
+      return
+    }
   } catch (e) {
     if (isAbort(e)) throw e
     const why = (e as Error).message
@@ -778,7 +794,7 @@ async function qaOne(ctx: RunContext, format: FormatId, b: StructuredBrief, rout
     const imageFails = failed.filter((q) => IMAGE_CHECKS.has(q.id))
     const copyFails = failed.filter((q) => !IMAGE_CHECKS.has(q.id))
     const run = ctx.get()
-    const repaintable = ctx.live && !!c.image && !run.imageBlocked && !run.visualSource
+    const repaintable = ctx.live && !ctx.budget && !!c.image && !run.imageBlocked && !run.visualSource
     const toPeople = () => {
       update({ qa, qaState: 'fail', status: 'ready', notes: v.notes || undefined })
       ctx.log(
@@ -861,7 +877,8 @@ export async function runPipeline(ctx: RunContext) {
 
   await timed('imager', () => imager(ctx, art), () => {
     const n = new Set(ctx.get().creatives.map((c) => c.aspect)).size
-    return ctx.live && ctx.get().masterImage ? `1 key visual + ${n - 1} re-frames` : `${n} brand illustrations`
+    if (!ctx.live || !ctx.get().masterImage) return `${n} brand illustrations`
+    return ctx.budget ? `1 key visual, cropped for ${n - 1} more formats` : `1 key visual + ${n - 1} re-frames`
   })
   ctx.log('imager', 'handoff', 'Assets handed to Brand & Compliance QA')
 
