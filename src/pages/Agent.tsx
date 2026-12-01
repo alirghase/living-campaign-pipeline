@@ -245,7 +245,7 @@ function RunView() {
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-muted/70 px-4 py-2.5 text-xs">
         <span className={cn('inline-flex items-center gap-1.5 font-semibold', run.mode === 'live' ? 'text-brand-700 dark:text-brand-300' : 'text-amber-800 dark:text-amber-300')}>
           <span className={cn('size-1.5 rounded-full', run.mode === 'live' ? 'bg-brand-500' : 'bg-amber-500', running && 'animate-pulse')} />
-          {run.mode === 'live' ? `Live · ${run.models.text} + ${run.models.image}` : 'Demo mode · offline outputs'}
+          {run.mode === 'live' ? `Live · ${run.models.text} + ${run.models.image}${run.budget ? ' · budget mode' : ''}` : 'Demo mode · offline outputs'}
         </span>
         {stats.map(([k, v]) => (
           <span key={k} className="text-muted-foreground">
