@@ -2,6 +2,8 @@
 
 **Open the demo:** https://alirghase.github.io/living-campaign-pipeline/
 
+**Setting it up on another machine or a work account?** See [RUNBOOK.md](RUNBOOK.md): keys, costs, budget mode, the free photo route, troubleshooting and network needs.
+
 > Concept demo built for an internal pitch. It is not an official Lloyds Living or Lloyds Banking Group product. Developments and news are taken from public sources; offers, numbers, people and audiences are illustrative.
 
 ## What is this, in one breath?
@@ -50,7 +52,7 @@ On Google's free tier, the text, vision and QA agents work, but image models hav
 - **Generate free image:** one click. It sends only the scene description (no brief, names or numbers) to the free [Pollinations](https://pollinations.ai) service. The image is 1024px wide with a small "pollinations.ai" watermark. The keyless tier only accepts requests from approved web addresses such as the published site, so it won't work from `localhost`, and it can be busy (the button retries).
 - **Make it in the Gemini app:** copy the prompt, generate the image there, download it and upload it.
 
-With billing enabled, the Image Generator does this itself: one key visual, then re-frames for each format.
+With billing enabled, the Image Generator does this itself. **Budget mode** (on by default, switch in AI settings) makes one key visual and crops it for every format, at roughly $0.07–0.10 per run. With budget mode off, it re-frames the key visual for each format, at roughly $0.30–0.55 per run.
 
 **Safety net for the meeting:** after a good live run, click **Save run**. This downloads a JSON file including the generated images. In the meeting, **Load saved run** brings it back instantly with no network needed.
 
